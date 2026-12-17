@@ -1,0 +1,55 @@
+name: Build NXInput
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-server:
+    name: Windows server (.NET Framework 4.8)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+      - name: Restore dependencies
+        run: nuget restore "Windows_Server/NXInput Server.sln" -NonInteractive
+      - name: Build Release
+        run: msbuild "Windows_Server/NXInput Server.sln" /m /p:Configuration=Release "/p:Platform=Any CPU"
+      - name: Package server
+        shell: pwsh
+        run: |
+          $output = "Windows_Server/NXInput Server/bin/Release"
+          if (!(Test-Path "$output/NXInput Server.exe")) { throw "Server executable missing" }
+          if (!(Test-Path "$output/Nefarius.ViGEm.Client.dll")) { throw "ViGEm client DLL missing" }
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          # Keep the original assembly name and matching .exe.config.
+          Compress-Archive -Path "$output/*" -DestinationPath artifacts/NXInput_Server.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NXInput_Server
+          path: artifacts/NXInput_Server.zip
+          if-no-files-found: error
+
+  switch-client:
+    name: Nintendo Switch NRO
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkita64:20260219
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build NRO
+        run: make -C Switch_Client -j2
+      - name: Package client
+        run: |
+          mkdir -p artifacts
+          test -s Switch_Client/Switch_Client.nro
+          cp Switch_Client/Switch_Client.nro artifacts/NXInput_Client.nro
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NXInput_Client
+          path: artifacts/NXInput_Client.nro
+          if-no-files-found: error
