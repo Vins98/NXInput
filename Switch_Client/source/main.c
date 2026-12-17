@@ -135,7 +135,7 @@ int main(int argc, char* argv[]) {
 
     appletSetScreenShotPermission(0);
 
-    printf("NXInput - Select connection mode\n\n");
+    printf("NXInput - Select connection mode (libnx 4.12.0)\n\n");
     printf("A: Wireless (UDP / ViGEmBus)\n");
     printf("Y: USB XInput (experimental)\n");
     printf("+: Exit\n");
@@ -191,7 +191,7 @@ int main(int argc, char* argv[]) {
         printf("\x1b[15;1H");
         printf("   \x1b[K");
         printf("\x1b[1;1H|----------------------------------------------------|");
-        printf("\x1b[2;1H|    NXInput - libnx 4.10/ViGEmBus fork by Vins98    |");
+        printf("\x1b[2;1H|    NXInput - libnx 4.12/ViGEmBus fork by Vins98    |");
         printf("\x1b[3;1H|----------------------------------------------------|");
 
         printf("\x1b[5;1HPlease set up the IP address where the UDP socket should be opened!");

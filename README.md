@@ -3,7 +3,7 @@
 
 Turn your Nintendo Switch into an Xinput wireless controller for your Windows computer!
 
-Based on [WerWolv](https://github.com/WerWolv)'s great work, now working to the latest Switch's FW (ATTOW 21.1.0) by upgrading to libnx 4.10.
+Based on [WerWolv](https://github.com/WerWolv)'s great work, with the Switch client built against [libnx 4.12.0](https://github.com/switchbrew/libnx/releases/tag/v4.12.0). Firmware compatibility must be verified on hardware.
 Why this name change? Well, I didn't like the old name, and I think that NXInput makes a good pun (NX - XInput).
 As ScpDriverInterface is deprecated and can cause compatibility issues with Windows 11, this was migrated to yet another deprecated but much more recent driver ([ViGEmBus](https://github.com/nefarius/ViGEmBus)), as we currently don't have any better alternative, and many of us likely already have this installed for some other controller related software.
 The client and the server will now be distributed as separate zip files, so keep sure to download both of them.
@@ -28,7 +28,7 @@ settings and in the game. When either side uses an older version, buttons
 and sticks still work without rumble.
 
 ## Roadmap
- 1. ~~Upgrade client to libnx 4.10~~ ✅
+ 1. ~~Upgrade client to libnx 4.12.0~~ ✅
  2. ~~Modify server to use ViGEmBus~~ ✅
  3. WIP - Native Switch-side Xbox 360 USB (XInput/XUSB) emulation, without the Windows server or ViGEmBus in USB mode. Validate on Windows first; Android and Xbox console compatibility are not confirmed.
 
@@ -47,7 +47,7 @@ and sticks still work without rumble.
 The [Build NXInput workflow](https://github.com/Vins98/NXInput/actions) runs on pushes, pull requests and manual dispatch:
 
 - Windows: MSBuild / .NET Framework 4.8, Release configuration. Artifact `NXInput_Server` contains `NXInput_Server.zip` (extract to run the executable with its dependencies).
-- Switch: devkitA64 / libnx using the official devkitPro Docker image. Artifact `NXInput_Client` contains `NXInput_Client.nro`.
+- Switch: devkitA64 / libnx 4.12.0 using the pinned official devkitPro Docker image (`20260219`). CI verifies the installed libnx version before building. Artifact `NXInput_Client` contains `NXInput_Client.nro`.
 - Open a successful Actions run and download both artifacts for wireless mode, or just the NRO for USB testing. CI artifacts are not automatically published as GitHub Releases.
 
 ## Technical notes & Troubleshooting

@@ -41,6 +41,14 @@ jobs:
     container: devkitpro/devkita64:20260219
     steps:
       - uses: actions/checkout@v4
+      - name: Verify libnx version
+        run: |
+          version="$(dkp-pacman -Q libnx)"
+          echo "$version"
+          case "$version" in
+            "libnx 4.12.0-"*) ;;
+            *) echo "Expected libnx 4.12.0 in the pinned devkitPro image" >&2; exit 1 ;;
+          esac
       - name: Build NRO
         run: make -C Switch_Client -j2
       - name: Package client
