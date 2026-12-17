@@ -13,7 +13,7 @@ The client and the server will now be distributed as separate zip files, so keep
 
 ## How to use
 - Download the latest [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) release and install it if you don't already have it.
-- Download the latest [NXInput_Server.zip](https://github.com/Vins98/NXInput/releases/latest/download/NXInput_Server.zip) release, extract it and execute `NXInput_Server.exe`. You might have to allow network access in the firewall settings.
+- Download the latest [NXInput_Server.zip](https://github.com/Vins98/NXInput/releases/latest/download/NXInput_Server.zip) release, extract it and execute `NXInput_Server.exe` (or `NXInput Server.exe` in CI builds). You might have to allow network access in the firewall settings.
 - For the client you have two options:
     - Download NXInput using HB AppStore or Sphaira 
     - Download the latest [NXInput_Client.nro](https://github.com/Vins98/NXInput/releases/latest/download/NXInput_Client.nro) release, and copy it in your `/switch` folder on your Switch SD Card.
@@ -30,14 +30,31 @@ and sticks still work without rumble.
 ## Roadmap
  1. ~~Upgrade client to libnx 4.10~~ ✅
  2. ~~Modify server to use ViGEmBus~~ ✅
- 3. WIP - Add wired connection method (without UDP, but still using the Server to wrap to ViGEmBus, kinda like how DS4Windows works)
- 4. TBD - Switch-side XInput USB emulation (no Server or drivers needed in this case, and would work with any XInput compatible device, even with an XBOX and Android Phones)
+ 3. WIP - Native Switch-side Xbox 360 USB (XInput/XUSB) emulation, without the Windows server or ViGEmBus in USB mode. Validate on Windows first; Android and Xbox console compatibility are not confirmed.
+
+### Experimental native USB mode
+
+- Start NXInput through hbmenu (title takeover/full-memory mode is recommended for testing).
+- Select **Y - USB XInput (experimental)** on the startup screen, then connect a USB data cable directly to your Windows PC.
+- The Switch attempts to enumerate as an Xbox 360-compatible USB controller using the host's built-in XUSB driver. No NXInput server, ViGEmBus or Wi-Fi is required for this mode.
+- Check Device Manager and run `joy.cpl` to test buttons, sticks and triggers. ZL/ZR are digital on Switch hardware, so they report 0 or 255. Face buttons follow the existing wireless positional mapping.
+- Hold **+ and -** to exit. If the connection drops after enumeration, restart the USB mode.
+- This is a hardware-validation prototype: enumeration, input and rumble are not yet verified on a real Switch/PC. USB control requests beyond the standard usb:ds handling and Xbox console authentication are not implemented. The compatibility VID/PID used for testing belongs to Microsoft, not NXInput; review USB identity before distribution.
+- Select **A - Wireless (UDP)** to use the original server-based mode, including its rumble support.
+
+## Automated builds
+
+The [Build NXInput workflow](https://github.com/Vins98/NXInput/actions) runs on pushes, pull requests and manual dispatch:
+
+- Windows: MSBuild / .NET Framework 4.8, Release configuration. Artifact `NXInput_Server` contains `NXInput_Server.zip` (extract to run the executable with its dependencies).
+- Switch: devkitA64 / libnx using the official devkitPro Docker image. Artifact `NXInput_Client` contains `NXInput_Client.nro`.
+- Open a successful Actions run and download both artifacts for wireless mode, or just the NRO for USB testing. CI artifacts are not automatically published as GitHub Releases.
 
 ## Technical notes & Troubleshooting
 Before saying: 
 > This doesn't work!
 
-*This works. It just doesn't work the way you think it would (not yet). It's required to keep your Switch connected to the same network of your PC, as it will send controller data through UDP packets!*
+*This works. It just doesn't work the way you think it would (not yet). For wireless mode, it's required to keep your Switch connected to the same network as your PC, as it will send controller data through UDP packets!*
 
 This application works by using a UDP socket between your Switch and your PC, transmitting your controller's data (defaults to the handheld/1st player's controller), so you could technically bridge a Switch Pro Controller connected to your Switch to your PC.
 

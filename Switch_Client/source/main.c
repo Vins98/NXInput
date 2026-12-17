@@ -20,6 +20,9 @@ u8 data[5];
 PadState pad;
 static bool rumbleConnected;
 
+// Implemented in usb_xinput.c; does not initialize networking.
+void runUsbXinput(PadState *input);
+
 static Result setRumble(const HidVibrationDeviceHandle *handles, int count, u8 low, u8 high) {
     HidVibrationValue value = {
         .amp_low = low / 255.0f,
@@ -125,13 +128,44 @@ int main(int argc, char* argv[]) {
     int s = -1;
     bool connected = false;
 
-    socketInitializeDefault();
     consoleInit(NULL);
 
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
 
     appletSetScreenShotPermission(0);
+
+    printf("NXInput - Select connection mode\n\n");
+    printf("A: Wireless (UDP / ViGEmBus)\n");
+    printf("Y: USB XInput (experimental)\n");
+    printf("+: Exit\n");
+    while (appletMainLoop()) {
+        padUpdate(&pad);
+        u64 down = padGetButtonsDown(&pad);
+        if (down & HidNpadButton_Y) {
+            runUsbXinput(&pad);
+            consoleExit(NULL);
+            return 0;
+        }
+        if (down & HidNpadButton_Plus) {
+            consoleExit(NULL);
+            return 0;
+        }
+        if (down & HidNpadButton_A) break;
+        consoleUpdate(NULL);
+    }
+    if (!appletMainLoop()) {
+        consoleExit(NULL);
+        return 0;
+    }
+    Result socketRc = socketInitializeDefault();
+    if (R_FAILED(socketRc)) {
+        printf("Network initialization failed: %08X\n", socketRc);
+        consoleUpdate(NULL);
+        svcSleepThread(2000000000ULL);
+        consoleExit(NULL);
+        return 0;
+    }
 
     //Main connection loop 
     while(appletMainLoop()) {
