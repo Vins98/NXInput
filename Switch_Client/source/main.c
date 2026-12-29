@@ -11,7 +11,7 @@
 #include <unistd.h>
 #include <time.h>
 
-#define PORT 8192
+#include "wireless.h"
 #define CPU_CLOCK 204E6 //204MHz is the sweet spot between latency and battery life, still can be overriden by using sys-clk
 #define RUMBLE_TIMEOUT_NS 300000000ULL
 
@@ -122,9 +122,93 @@ void updateButtonState(int s, struct sockaddr_in *si_other, int slen, u64 kHeld,
     }
 }
 
+static struct in_addr localBroadcast(void) {
+    struct in_addr address = { .s_addr = INADDR_BROADCAST };
+    if (R_SUCCEEDED(nifmInitialize(NifmServiceType_User))) {
+        u32 ip, mask;
+        if (R_SUCCEEDED(nifmGetCurrentIpConfigInfo(&ip, &mask, NULL, NULL, NULL)) &&
+            ip && mask && mask != 0xffffffffU) {
+            address.s_addr = ip | ~mask;
+        }
+        nifmExit();
+    }
+    return address;
+}
+
+static bool selectIp(struct in_addr *ip, const struct in_addr *saved) {
+    u8 *blocks = (u8 *)&ip->s_addr;
+    int block = 0;
+    ServerList servers = {0};
+    int fd = -1;
+    u64 started = 0;
+    bool refresh = true;
+    bool confirmed = false;
+    const char *status = "";
+
+    printf("\x1b[5;1HD-Pad: Edit IP    ZL/ZR: -/+ 10    A: Connect");
+    printf("\x1b[6;1HL/R: Select server    X: Refresh");
+    printf("\x1b[7;1HStart NXInput Server on your PC. Search briefly connects to each server.");
+
+    while (appletMainLoop()) {
+        padUpdate(&pad);
+        u64 down = padGetButtonsDown(&pad);
+
+        if (refresh || (down & HidNpadButton_X)) {
+            if (fd >= 0) close(fd);
+            servers.count = 0;
+            fd = startDiscovery(localBroadcast(), saved);
+            started = armGetSystemTick();
+            status = fd < 0 ? "Search unavailable. Enter IP manually." : "Searching...";
+            refresh = false;
+        }
+        if (fd >= 0) {
+            pollDiscovery(fd, &servers);
+            if (armTicksToNs(armGetSystemTick() - started) >= 3000000000ULL) {
+                close(fd);
+                fd = -1;
+                status = servers.count ? "" : "None found. Enter IP manually or press X.";
+            }
+        }
+
+        if (down & HidNpadButton_Up) blocks[block]++;
+        if (down & HidNpadButton_Down) blocks[block]--;
+        if (down & HidNpadButton_ZR) blocks[block] += 10;
+        if (down & HidNpadButton_ZL) blocks[block] -= 10;
+        if ((down & HidNpadButton_Right) && block < 3) block++;
+        if ((down & HidNpadButton_Left) && block > 0) block--;
+
+        if (servers.count && (down & (HidNpadButton_L | HidNpadButton_R))) {
+            int index = 0;
+            while (index < servers.count && servers.addresses[index].s_addr != ip->s_addr) index++;
+            if (down & HidNpadButton_L) index = index == 0 ? servers.count - 1 : index - 1;
+            else index = index + 1 >= servers.count ? 0 : index + 1;
+            *ip = servers.addresses[index];
+        }
+        if (down & HidNpadButton_A) {
+            confirmed = true;
+            break;
+        }
+
+        printf("\x1b[9;1HIP Address: ");
+        for (int i = 0; i < 4; i++) {
+            printf(i == block ? "[%d]" : "%d", blocks[i]);
+            if (i < 3) printf(".");
+        }
+        printf("\x1b[K\x1b[11;1HAvailable servers: %s\x1b[K", status);
+        for (int i = 0; i < MAX_SERVERS; i++) {
+            printf("\x1b[%d;1H\x1b[K", 12 + i);
+            if (i < servers.count) {
+                printf(" %c %s", servers.addresses[i].s_addr == ip->s_addr ? '>' : ' ',
+                    inet_ntoa(servers.addresses[i]));
+            }
+        }
+        consoleUpdate(NULL);
+    }
+    if (fd >= 0) close(fd);
+    return confirmed;
+}
+
 int main(int argc, char* argv[]) {
-    u8 currentIpBlock = 0;
-    u8 ipBlocks [4] = {192, 168 , 1, 255};
     int s = -1;
     bool connected = false;
 
@@ -167,6 +251,11 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 
+    struct in_addr ip, savedIp;
+    bool hasSavedIp = loadIp(&savedIp);
+    if (hasSavedIp) ip = savedIp;
+    else inet_pton(AF_INET, "192.168.1.255", &ip);
+
     //Main connection loop 
     while(appletMainLoop()) {
         consoleClear();
@@ -182,53 +271,23 @@ int main(int argc, char* argv[]) {
           clkrstSetClockRate(&clkrstSession, CPU_CLOCK);
           clkrstCloseSession(&clkrstSession);
         }
-        printf("\x1b[12;1H");
-        printf("   \x1b[K");
-        printf("\x1b[13;1H");
-        printf("   \x1b[K");
-        printf("\x1b[14;1H");
-        printf("   \x1b[K");
-        printf("\x1b[15;1H");
-        printf("   \x1b[K");
         printf("\x1b[1;1H|----------------------------------------------------|");
         printf("\x1b[2;1H|    NXInput - libnx 4.12/ViGEmBus fork by Vins98    |");
         printf("\x1b[3;1H|----------------------------------------------------|");
 
-        printf("\x1b[5;1HPlease set up the IP address where the UDP socket should be opened!");
-        printf("\x1b[6;1HIt is advisable to use your PC's local IP, as most routers block broadcast packets,");
-        printf("\x1b[7;1H except DHCP, ARP, NDP or WoL. Make sure to run the NXInput server first!");
-        printf("\x1b[8;1HUse DPAD to enter the IP address below and press the A button to connect.");
-        printf("\x1b[9;1HZL/ZR can be used to decrement/increment the IP by 10.");
+        if (!selectIp(&ip, hasSavedIp ? &savedIp : NULL)) break;
 
-        //IP Selection UI
-        while (appletMainLoop()) {
-            padUpdate(&pad);
-            u64 kDown = padGetButtonsDown(&pad);
-
-            printf("\x1b[11;1HIP Address: ");
-            for(int i=0; i<4; i++) {
-                if(i == currentIpBlock) printf("[%d]", ipBlocks[i]);
-                else printf("%d", ipBlocks[i]);
-                if(i < 3) printf(".");
+        consoleClear();
+        char computersIp[INET_ADDRSTRLEN];
+        inet_ntop(AF_INET, &ip, computersIp, sizeof(computersIp));
+        if (!hasSavedIp || savedIp.s_addr != ip.s_addr) {
+            if (saveIp(computersIp)) {
+                savedIp = ip;
+                hasSavedIp = true;
+            } else {
+                printf("\x1b[10;1HCould not save IP to SD card. Continuing...");
             }
-            printf("   \x1b[K"); 
-
-            if (kDown & HidNpadButton_Up) ipBlocks[currentIpBlock]++;
-            if (kDown & HidNpadButton_Down) ipBlocks[currentIpBlock]--;
-            if (kDown & HidNpadButton_ZR) ipBlocks[currentIpBlock]+=10;
-            if (kDown & HidNpadButton_ZL) ipBlocks[currentIpBlock]-=10;
-            if (kDown & HidNpadButton_Right && currentIpBlock < 3) currentIpBlock++;
-            if (kDown & HidNpadButton_Left && currentIpBlock > 0) currentIpBlock--;
-            
-            if (kDown & HidNpadButton_A) break;
-
-            consoleUpdate(NULL);
         }
-        if (!appletMainLoop()) break;
-
-        // Prepare for broadcast
-        char computersIp[16];
-        sprintf(computersIp, "%d.%d.%d.%d", ipBlocks[0], ipBlocks[1], ipBlocks[2], ipBlocks[3]);
 
         if ((s = socket(AF_INET, SOCK_DGRAM, 0)) == -1) {
             printf("\x1b[13;1HSocket failed: %d. Retrying...", errno);

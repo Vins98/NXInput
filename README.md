@@ -19,6 +19,25 @@ The client and the server will now be distributed as separate zip files, so keep
     - Download the latest [NXInput_Client.nro](https://github.com/Vins98/NXInput/releases/latest/download/NXInput_Client.nro) release, and copy it in your `/switch` folder on your Switch SD Card.
 - Start the homebrew application using the hbmenu
 
+### Wireless setup
+
+Click **Start Server** on the PC and choose **A – Wireless** on the Switch.
+The client searches for available NXInput servers for three seconds while you
+edit the IP. It lists up to eight addresses. No server update is required.
+
+- **L/R** cycles through the results. **X** refreshes the list.
+- **Left/Right** selects an IP field. **Up/Down** changes it by one and **ZL/ZR** by ten.
+- **A** saves the displayed IP to `sdmc:/config/NXInput/ip.txt` and starts connecting.
+  **B** cancels the attempt. The saved address is restored next time even if the
+  connection failed or was cancelled.
+
+Search uses the existing `xbox_switch` handshake. Each responding server may
+show a connection and be busy for about two seconds. Press **A** to start
+sending controller input and request rumble from the selected PC.
+
+If the file is missing or invalid, the editor starts at
+`192.168.1.255`. If saving fails, you can still connect.
+
 ### Controller rumble
 
 Use the updated Windows server and Switch client together to forward XInput
@@ -64,7 +83,8 @@ Jokes apart, it could be really handy having an ergonomic Switch Lite and using 
 
 *So what does lazy people like to do?* Spending a day rewriting an old piece of software, just to use it inside HOS *without* rebooting 🔥!
 
-Originally, this application was designed to use a UDP broadcast packet, but modern routers tend to keep the broadcast address exclusive to things like DHCP, ARP, NDP and WoL, automatically dropping "custom" packets. This was the case for me on both an OpenWRT router and an ISP-branded one.
-
-While the UDP logic hasn't changed (only subtle optimizations), it is advisable to use your PC's local IP address instead of the broadcast address of your network (usually the latest IP address, XXX.XXX.XXX.255, assuming you have a 24-bit subnet mask), as that's guaranteed to work properly. If you want to experiment, you could try to use the broadcast address of your network, in theory on some "older" (802.11ac or earlier, I guess) routers it should work just fine.
-As some routers don't even default to "the 255" address, I decided to ditch the advice from the Switch's Client, suggesting instead to use the IP address of the PC running the server.
+Discovery sends a UDP broadcast on the local subnet and also contacts the saved IP
+directly on port 8192. If your PC does not appear, check
+that the server is running, allow UDP 8192 through the Windows firewall on your
+private network, and enter the PC's local IPv4 address manually. Some routers
+filter broadcasts or isolate Wi-Fi clients from each other.
