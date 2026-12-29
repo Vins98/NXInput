@@ -63,11 +63,25 @@ and sticks still work without rumble.
 
 ## Automated builds
 
-The [Build NXInput workflow](https://github.com/Vins98/NXInput/actions) runs on pushes, pull requests and manual dispatch:
+The [Build NXInput workflow](https://github.com/mirkuriit/NXInput/actions) runs on pushes, pull requests and manual dispatch:
 
 - Windows: MSBuild / .NET Framework 4.8, Release configuration. Artifact `NXInput_Server` contains `NXInput_Server.zip` (extract to run the executable with its dependencies).
 - Switch: devkitA64 / libnx 4.12.0 using the pinned official devkitPro Docker image (`20260219`). CI verifies the installed libnx version before building. Artifact `NXInput_Client` contains `NXInput_Client.nro`.
-- Open a successful Actions run and download both artifacts for wireless mode, or just the NRO for USB testing. CI artifacts are not automatically published as GitHub Releases.
+- Open a successful Actions run and download both artifacts for wireless mode, or just the NRO for USB testing.
+
+### Publishing a release
+
+In `mirkuriit/NXInput`, pushing a tag starting with `v` publishes a
+[GitHub Release](https://github.com/mirkuriit/NXInput/releases) after both builds
+succeed. The release includes generated notes, `NXInput_Client.nro` and
+`NXInput_Server.zip`. Branch pushes, pull requests and manual runs only build artifacts.
+
+To release the current commit, choose an unused version tag and push it to the fork.
+
+```sh
+git tag v1.1.0
+git push origin v1.1.0
+```
 
 ## Technical notes & Troubleshooting
 Before saying: 
