@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "ui.h"
+
 #define IN_EP 0x81
 #define OUT_EP 0x01
 #define REPORT_SIZE 20
@@ -156,12 +158,18 @@ static bool completed(UsbDsEndpoint *ep, u32 id, u32 *size, Result *rc) {
 
 void runUsbXinput(PadState *pad) {
     consoleClear();
-    printf("NXInput - Native USB (experimental)\n");
-    printf("Connect a USB data cable to your PC.\n");
-    printf("Hold + and - to exit.\n\n");
+    printf(UI_TITLE "USB XInput   " UI_WARN "Experimental" UI_END UI_RULE
+           "\x1b[5;5HStatus     Initializing USB..."
+           "\x1b[8;5HTest on Windows"
+           "\x1b[10;5H" UI_KEY("1") "  Connect the Switch directly to your PC with a USB data cable."
+           "\x1b[12;5H" UI_KEY("2") "  Press Win + R, type joy.cpl and press Enter."
+           "\x1b[14;5H" UI_KEY("3") "  Select the controller and open Properties > Test."
+           "\x1b[15;10HCheck the buttons, sticks and triggers. ZL and ZR are digital."
+           "\x1b[18;5HNo controller listed? Check the cable and restart USB mode."
+           "\x1b[21;5H" UI_EXIT);
     consoleUpdate(NULL);
     if (hosversionBefore(5, 0, 0)) {
-        printf("USB mode requires HOS 5.0.0 or later.\n");
+        printf("\x1b[5;16H" UI_WARN "Requires Switch system version 5.0.0 or later." UI_END "\x1b[K");
         consoleUpdate(NULL);
         svcSleepThread(3000000000ULL);
         return;
@@ -174,7 +182,7 @@ void runUsbXinput(PadState *pad) {
     const bool initialized = R_SUCCEEDED(rc);
     if (initialized) rc = configureUsb(&iface, &in, &out, &stage);
     if (R_FAILED(rc)) {
-        printf("USB error (%s): %08X\n", stage, rc);
+        printf("\x1b[5;16H" UI_WARN "USB error (%s): %08X" UI_END "\x1b[K", stage, rc);
         if (initialized) usbDsExit();
         consoleUpdate(NULL);
         svcSleepThread(4000000000ULL);
@@ -196,14 +204,15 @@ void runUsbXinput(PadState *pad) {
         rc = usbDsGetState(&state);
         if (R_FAILED(rc)) break;
         if (state != oldState) {
-            printf("\x1b[5;1HUSB state: %d %s\x1b[K", (int)state,
-                   state == UsbState_Configured ? "(configured)" : "(waiting)");
+            printf("\x1b[5;16H%s" UI_END "  (USB state %d)\x1b[K",
+                   state == UsbState_Configured ? UI_OK "Configured" : UI_WARN "Waiting for PC",
+                   (int)state);
             consoleUpdate(NULL);
             oldState = state;
         }
         if (state != UsbState_Configured) {
             if (wasConnected) {
-                printf("\nUSB disconnected/suspended; restart USB mode.\n");
+                printf("\x1b[5;16H" UI_WARN "Disconnected or suspended. Restart USB mode." UI_END "\x1b[K");
                 consoleUpdate(NULL);
                 svcSleepThread(1000000000ULL);
                 break;
@@ -249,7 +258,7 @@ void runUsbXinput(PadState *pad) {
     usbDsDisable();
     usbDsExit();
     if (R_FAILED(rc)) {
-        printf("\nUSB error (%s): %08X\n", stage, rc);
+        printf("\x1b[5;16H" UI_WARN "USB error (%s): %08X" UI_END "\x1b[K", stage, rc);
         consoleUpdate(NULL);
         svcSleepThread(4000000000ULL);
     }

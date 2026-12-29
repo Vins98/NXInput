@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include <time.h>
 
+#include "ui.h"
 #include "wireless.h"
 #define CPU_CLOCK 204E6 //204MHz is the sweet spot between latency and battery life, still can be overriden by using sys-clk
 #define RUMBLE_TIMEOUT_NS 300000000ULL
@@ -50,7 +51,7 @@ int broadcast(int sck, char * host, char * port) {
     socklen_t from_len = sizeof(from);
 
     if ((he = gethostbyname(host)) == NULL) {
-        printf("\nERROR: gethostbyname failed - is a connection active?\n");
+        printf("\x1b[7;5H" UI_WARN "Cannot resolve the address. Check your network." UI_END);
         consoleUpdate(NULL);
         svcSleepThread(2000000000);
         return -1;
@@ -69,9 +70,9 @@ int broadcast(int sck, char * host, char * port) {
     tv.tv_usec = 100000; 
     setsockopt(sck, SOL_SOCKET, SO_RCVTIMEO,&tv,sizeof(tv));
 
-    printf("\x1b[12;1HSending broadcast to %s...", host);
-    printf("\x1b[13;1HWaiting for 'xbox' reply...");
-    printf("\x1b[14;1HPress B to Cancel.");
+    printf("\x1b[5;5HServer     %s"
+           "\x1b[7;5HStatus     Waiting for a reply..."
+           "\x1b[12;5H" UI_KEY("B") "  Cancel and return to server selection", host);
     consoleUpdate(NULL);
 
     time_t start_time = time(NULL); 
@@ -80,7 +81,8 @@ int broadcast(int sck, char * host, char * port) {
     while(1) {    
         //1. Check Timeout
         if (difftime(time(NULL), start_time) >= timeout_seconds) {
-            printf("\x1b[15;1HConnection timed out.");
+            printf("\x1b[7;16H" UI_WARN "Timed out. Check that the PC server is running." UI_END "\x1b[K"
+                   "\x1b[12;5H\x1b[K");
             consoleUpdate(NULL);
             svcSleepThread(2000000000); 
             return -1; 
@@ -145,9 +147,13 @@ static bool selectIp(struct in_addr *ip, const struct in_addr *saved) {
     bool confirmed = false;
     const char *status = "";
 
-    printf("\x1b[5;1HD-Pad: Edit IP    ZL/ZR: -/+ 10    A: Connect");
-    printf("\x1b[6;1HL/R: Select server    X: Refresh");
-    printf("\x1b[7;1HStart NXInput Server on your PC. Search briefly connects to each server.");
+    printf(UI_TITLE "Wireless   /   Select a server" UI_RULE
+           "\x1b[5;5HClick Start Server on your PC. Search briefly connects to each server."
+           "\x1b[7;5H" UI_KEY("L / R") "  Select server      " UI_KEY("X") "  Search again"
+           "\x1b[21;5HManual entry"
+           "\x1b[23;5H" UI_KEY("Left / Right") "  Select field"
+           "\x1b[24;5H" UI_KEY("Up / Down") "     +1 / -1          " UI_KEY("ZL / ZR") "  -10 / +10"
+           "\x1b[27;5H" UI_KEY("A") "  Save this IP and connect");
 
     while (appletMainLoop()) {
         padUpdate(&pad);
@@ -189,16 +195,16 @@ static bool selectIp(struct in_addr *ip, const struct in_addr *saved) {
             break;
         }
 
-        printf("\x1b[9;1HIP Address: ");
+        printf("\x1b[9;5HServer IP  ");
         for (int i = 0; i < 4; i++) {
-            printf(i == block ? "[%d]" : "%d", blocks[i]);
+            printf(i == block ? UI_KEY("%d") : "%d", blocks[i]);
             if (i < 3) printf(".");
         }
-        printf("\x1b[K\x1b[11;1HAvailable servers: %s\x1b[K", status);
+        printf("\x1b[K\x1b[11;5HServers (%d)   %s\x1b[K", servers.count, status);
         for (int i = 0; i < MAX_SERVERS; i++) {
-            printf("\x1b[%d;1H\x1b[K", 12 + i);
+            printf("\x1b[%d;5H\x1b[K", 12 + i);
             if (i < servers.count) {
-                printf(" %c %s", servers.addresses[i].s_addr == ip->s_addr ? '>' : ' ',
+                printf("%s %s" UI_END, servers.addresses[i].s_addr == ip->s_addr ? UI_OK ">" : " ",
                     inet_ntoa(servers.addresses[i]));
             }
         }
@@ -219,10 +225,15 @@ int main(int argc, char* argv[]) {
 
     appletSetScreenShotPermission(0);
 
-    printf("NXInput - Select connection mode (libnx 4.12.0)\n\n");
-    printf("A: Wireless (UDP / ViGEmBus)\n");
-    printf("Y: USB XInput (experimental)\n");
-    printf("+: Exit\n");
+    printf(UI_TITLE "Choose a connection" UI_RULE
+           "\x1b[6;5H" UI_KEY("A") "  Wireless"
+           "\x1b[7;10HConnect the Switch and PC to the same network."
+           "\x1b[8;10HInstall ViGEmBus and start NXInput Server on the PC."
+           "\x1b[11;5H" UI_KEY("Y") "  USB XInput   " UI_WARN "Experimental" UI_END
+           "\x1b[12;10HUse a USB data cable to test the controller on Windows."
+           "\x1b[13;10HNo Wi-Fi, NXInput Server or ViGEmBus required."
+           "\x1b[16;5H" UI_KEY("+") "  Exit"
+           "\x1b[19;5Hlibnx 4.12.0  /  ViGEmBus fork by Vins98");
     while (appletMainLoop()) {
         padUpdate(&pad);
         u64 down = padGetButtonsDown(&pad);
@@ -244,7 +255,7 @@ int main(int argc, char* argv[]) {
     }
     Result socketRc = socketInitializeDefault();
     if (R_FAILED(socketRc)) {
-        printf("Network initialization failed: %08X\n", socketRc);
+        printf("\x1b[21;5H" UI_WARN "Network initialization failed: %08X" UI_END, socketRc);
         consoleUpdate(NULL);
         svcSleepThread(2000000000ULL);
         consoleExit(NULL);
@@ -259,8 +270,6 @@ int main(int argc, char* argv[]) {
     //Main connection loop 
     while(appletMainLoop()) {
         consoleClear();
-        consoleUpdate(NULL); 
-
         if (hosversionBefore(8, 0, 0)) {
           pcvInitialize();
           pcvSetClockRate(PcvModule_CpuBus, CPU_CLOCK); 
@@ -271,13 +280,10 @@ int main(int argc, char* argv[]) {
           clkrstSetClockRate(&clkrstSession, CPU_CLOCK);
           clkrstCloseSession(&clkrstSession);
         }
-        printf("\x1b[1;1H|----------------------------------------------------|");
-        printf("\x1b[2;1H|    NXInput - libnx 4.12/ViGEmBus fork by Vins98    |");
-        printf("\x1b[3;1H|----------------------------------------------------|");
-
         if (!selectIp(&ip, hasSavedIp ? &savedIp : NULL)) break;
 
         consoleClear();
+        printf(UI_TITLE "Wireless" UI_RULE);
         char computersIp[INET_ADDRSTRLEN];
         inet_ntop(AF_INET, &ip, computersIp, sizeof(computersIp));
         if (!hasSavedIp || savedIp.s_addr != ip.s_addr) {
@@ -285,12 +291,12 @@ int main(int argc, char* argv[]) {
                 savedIp = ip;
                 hasSavedIp = true;
             } else {
-                printf("\x1b[10;1HCould not save IP to SD card. Continuing...");
+                printf("\x1b[10;5H" UI_WARN "Could not save IP to SD card. Continuing..." UI_END);
             }
         }
 
         if ((s = socket(AF_INET, SOCK_DGRAM, 0)) == -1) {
-            printf("\x1b[13;1HSocket failed: %d. Retrying...", errno);
+            printf("\x1b[7;5H" UI_WARN "Socket failed: %d. Retrying..." UI_END, errno);
             consoleUpdate(NULL);
             svcSleepThread(1000000000);
             continue;
@@ -311,9 +317,11 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 
-    printf("\x1b[13;1HConnected to: %s", ipAddress);
-    printf("\x1b[14;1HPress + and - to Exit.\x1b[K");
-    printf("\x1b[15;1HRumble link: %s\x1b[K", rumbleConnected ? "enabled" : "legacy server");
+    printf("\x1b[5;16H%s\x1b[K"
+           "\x1b[7;16H" UI_OK "Connected" UI_END "\x1b[K"
+           "\x1b[12;5H" UI_EXIT "\x1b[K"
+           "\x1b[15;5HRumble     %s", ipAddress,
+           rumbleConnected ? "Enabled. Click Test Rumble on your PC to try it." : "Unavailable on this server.");
     
     consoleUpdate(NULL);
 
@@ -353,7 +361,7 @@ int main(int argc, char* argv[]) {
                 }
                 if (style && R_SUCCEEDED(hidInitializeVibrationDevices(handles, count, id, tag))) {
                     handleCount = count;
-                    printf("\x1b[16;1HVibration devices: %d\x1b[K", handleCount);
+                    printf("\x1b[16;5HDevices    %d\x1b[K", handleCount);
                 }
             }
             u8 packet[8];
@@ -384,7 +392,7 @@ int main(int argc, char* argv[]) {
                     activeLow = low;
                     activeHigh = high;
                 }
-                printf("\x1b[17;1HRumble low:%3u high:%3u result:%08X\x1b[K", low, high, rc);
+                printf("\x1b[17;5HLast pulse Low: %3u   High: %3u   Result: %08X\x1b[K", low, high, rc);
             }
         }
 
